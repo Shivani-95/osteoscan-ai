@@ -1,16 +1,6 @@
 """
 OsteoScan AI — Medical Imaging Intelligence
-Production-ready Streamlit application.
-
-Fixes applied:
-  - DICOM (H, W, 1) shape crash
-  - weights_only torch.load fallback (UnpicklingError)
-  - XSS via uploaded_file.name
-  - Single forward pass (classification + Grad-CAM)
-  - DICOM detection via magic bytes (extension-independent)
-  - Optional dependency guards with visible import diagnostics
-  - Safe error display (no traceback leak)
-  - MONOCHROME1 case-insensitive
+Streamlit research prototype with DenseNet121 classification and Grad-CAM.
 """
 
 import os
@@ -22,9 +12,8 @@ import streamlit as st
 
 warnings.filterwarnings("ignore")
 
-
 # ============================================================
-# 1. PAGE CONFIGURATION (must be first Streamlit call)
+# 1. PAGE CONFIGURATION
 # ============================================================
 
 st.set_page_config(
@@ -34,12 +23,10 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-
 # ============================================================
-# 2. DEPENDENCY IMPORTS (with guards)
+# 2. DEPENDENCY IMPORTS
 # ============================================================
 
-# --- Core (required) ---
 try:
     import torch
     import torch.nn as nn
@@ -49,20 +36,16 @@ try:
     from torchvision import models, transforms
 except ImportError as err:
     st.error(
-        f"Missing core dependency: `{err.name}`. "
+        f"Missing core dependency: `{getattr(err, 'name', 'unknown')}`. "
         "Run: `pip install -r requirements.txt`"
     )
     st.stop()
 
-
-# --- Optional: DICOM ---
 PYDICOM_IMPORT_ERROR = None
 try:
     import pydicom
-    from pydicom.pixel_data_handlers.util import (
-        apply_modality_lut,
-        apply_voi_lut,
-    )
+    from pydicom.pixel_data_handlers.util import apply_modality_lut, apply_voi_lut
+
     HAS_PYDICOM = True
 except Exception as err:
     HAS_PYDICOM = False
@@ -71,23 +54,21 @@ except Exception as err:
     apply_voi_lut = None
     PYDICOM_IMPORT_ERROR = f"{type(err).__name__}: {err}"
 
-
-# --- Optional: OpenCV ---
 CV2_IMPORT_ERROR = None
 try:
     import cv2
+
     HAS_CV2 = True
 except Exception as err:
     HAS_CV2 = False
     cv2 = None
     CV2_IMPORT_ERROR = f"{type(err).__name__}: {err}"
 
-
-# --- Optional: Grad-CAM ---
 GRADCAM_IMPORT_ERROR = None
 try:
     from pytorch_grad_cam import GradCAM
     from pytorch_grad_cam.utils.image import show_cam_on_image
+
     HAS_GRADCAM = True
 except Exception as err:
     HAS_GRADCAM = False
@@ -95,158 +76,601 @@ except Exception as err:
     show_cam_on_image = None
     GRADCAM_IMPORT_ERROR = f"{type(err).__name__}: {err}"
 
-
-# Keep classification available even if the explainability dependencies fail.
-# This also surfaces the real import error in Streamlit instead of a generic message.
-if not HAS_CV2 or not HAS_GRADCAM:
-    st.warning(
-        "Grad-CAM is currently unavailable. Image classification can still run, "
-        "but the heatmap will not be generated."
-    )
-    if CV2_IMPORT_ERROR:
-        st.caption(f"OpenCV import diagnostic: {CV2_IMPORT_ERROR}")
-    if GRADCAM_IMPORT_ERROR:
-        st.caption(f"Grad-CAM import diagnostic: {GRADCAM_IMPORT_ERROR}")
-
-if not HAS_PYDICOM:
-    st.warning(
-        "⚠️ DICOM uploads are disabled because pydicom could not be imported. "
-        "Install `pydicom` in requirements.txt."
-    )
-    if PYDICOM_IMPORT_ERROR:
-        st.caption(f"pydicom import diagnostic: {PYDICOM_IMPORT_ERROR}")
-
-
 # ============================================================
 # 3. CONFIGURATION
 # ============================================================
 
-MODEL_PATH = "best_lumos_densenet.pth"
-
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+MODEL_PATH = os.path.join(BASE_DIR, "best_lumos_densenet.pth")
 CLASS_NAMES = ["Normal", "Osteopenia", "Osteoporosis"]
-
 IMAGE_SIZE = 224
-
-DEVICE = torch.device(
-    "cuda" if torch.cuda.is_available() else "cpu"
-)
+DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 CLASS_DETAILS = {
     "Normal": {
-        "color": "#16A085",
-        "description": "The model classified this image under the Normal category.",
+        "color": "#059669",
+        "banner_bg": "#dcfce7",
+        "banner_border": "#86efac",
+        "description": "Normal bone density research category.",
     },
     "Osteopenia": {
-        "color": "#D69E36",
-        "description": "The model classified this image under the Osteopenia category.",
+        "color": "#d97706",
+        "banner_bg": "#fef3c7",
+        "banner_border": "#fcd34d",
+        "description": "Low bone density (Osteopenia) research category.",
     },
     "Osteoporosis": {
-        "color": "#D65A62",
-        "description": "The model classified this image under the Osteoporosis category.",
+        "color": "#dc2626",
+        "banner_bg": "#fee2e2",
+        "banner_border": "#fca5a5",
+        "description": "High-risk bone density (Osteoporosis) research category.",
     },
 }
 
-
 # ============================================================
-# 4. LOAD CUSTOM CSS
-# ============================================================
-
-def local_css(file_name: str) -> None:
-    if os.path.exists(file_name):
-        with open(file_name, "r", encoding="utf-8") as f:
-            css = f.read()
-        st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
-    else:
-        st.warning(
-            "`app.css` not found. Keep app.css in the same folder as app.py."
-        )
-
-
-local_css("app.css")
-
-
-# ============================================================
-# 5. IMAGE TRANSFORM
+# 4. FOREST / MINT CLINICAL DASHBOARD STYLES
 # ============================================================
 
-transform = transforms.Compose([
-    transforms.ToPILImage(),
-    transforms.Grayscale(num_output_channels=3),
-    transforms.Resize(
-        (IMAGE_SIZE, IMAGE_SIZE),
-        interpolation=transforms.InterpolationMethod.BILINEAR
-        if hasattr(transforms, "InterpolationMethod")
-        else transforms.InterpolationMode.BILINEAR,
-    ),
-    transforms.ToTensor(),
-    transforms.Normalize(
-        mean=[0.485, 0.456, 0.406],
-        std=[0.229, 0.224, 0.225],
-    ),
-])
+st.markdown(
+    """
+    <style>
+    :root {
+        --bg-main: #edf5f1;
+        --card-bg: #ffffff;
+        --mint-soft: #e6f4ee;
+        --mint-border: #9fd3be;
+        --forest-950: #062922;
+        --forest-900: #093b30;
+        --forest-800: #0d5243;
+        --forest-700: #116b57;
+        --emerald: #10b981;
+        --ink: #0f2922;
+        --muted: #4b6b61;
+        --line: #cfe3da;
+    }
 
+    [data-testid="stDeployButton"] {
+        display: none !important;
+    }
+
+    header[data-testid="stHeader"] {
+        background: transparent !important;
+    }
+
+    html, .stApp {
+        background:
+            radial-gradient(circle at 85% 8%, rgba(16, 185, 129, 0.12), transparent 36%),
+            var(--bg-main) !important;
+        color: var(--ink);
+        font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+
+    .block-container {
+        max-width: 1320px;
+        padding-top: 2.5rem !important;
+        padding-bottom: 2.2rem;
+    }
+
+    /* Deep Forest Sidebar */
+    section[data-testid="stSidebar"] {
+        background: linear-gradient(180deg, #093b30 0%, #05241d 100%) !important;
+        border-right: 1px solid #135c4b !important;
+    }
+
+    section[data-testid="stSidebar"] * {
+        color: #e6f4ee;
+    }
+
+    .sb-brand-box {
+        text-align: center;
+        padding: 4px 0 12px;
+        border-bottom: 1px solid rgba(159, 211, 190, 0.22);
+        margin-bottom: 12px;
+    }
+
+    .sb-ring {
+        width: 64px;
+        height: 64px;
+        margin: 0 auto 8px;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(16, 185, 129, 0.25), rgba(6, 41, 34, 0.9));
+        border: 2px solid #34d399;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 28px;
+        box-shadow: 0 0 18px rgba(16, 185, 129, 0.25);
+    }
+
+    .sb-title {
+        font-size: 20px;
+        font-weight: 800;
+        color: #ffffff;
+        line-height: 1.15;
+    }
+
+    .sb-sub {
+        font-size: 11px;
+        color: #9fd3be;
+        margin-top: 3px;
+    }
+
+    section[data-testid="stSidebar"] div[role="radiogroup"] {
+        gap: 6px;
+    }
+
+    section[data-testid="stSidebar"] div[role="radiogroup"] input[type="radio"] {
+        accent-color: #10b981 !important;
+        tint-color: #10b981 !important;
+    }
+
+    section[data-testid="stSidebar"] div[role="radiogroup"] > label {
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid transparent;
+        border-radius: 10px;
+        padding: 8px 12px;
+        margin: 0;
+        color: #d1fae5 !important;
+    }
+
+    section[data-testid="stSidebar"] div[role="radiogroup"] > label:hover {
+        background: rgba(16, 185, 129, 0.14);
+        border-color: rgba(52, 211, 153, 0.35);
+    }
+
+    section[data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) {
+        background: linear-gradient(90deg, #10b981, #059669);
+        color: #ffffff !important;
+        font-weight: 700;
+        box-shadow: 0 4px 12px rgba(16, 185, 129, 0.28);
+    }
+
+    .sb-details-card {
+        margin-top: 14px;
+        padding: 13px 14px;
+        border-radius: 12px;
+        background: rgba(6, 41, 34, 0.72);
+        border: 1px solid rgba(159, 211, 190, 0.28);
+    }
+
+    .sb-details-head {
+        font-size: 13px;
+        font-weight: 800;
+        color: #ffffff;
+        margin-bottom: 10px;
+        padding-bottom: 6px;
+        border-bottom: 1px solid rgba(159, 211, 190, 0.18);
+    }
+
+    .sb-line {
+        display: flex;
+        justify-content: space-between;
+        font-size: 12px;
+        padding: 5px 0;
+    }
+
+    .sb-line span {
+        color: #a7f3d0;
+    }
+
+    .sb-line strong {
+        color: #ffffff;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .sb-tagline-box {
+        margin-top: 14px;
+        padding: 11px 12px;
+        border-radius: 12px;
+        background: rgba(16, 185, 129, 0.12);
+        border: 1px solid rgba(52, 211, 153, 0.32);
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 11px;
+        font-weight: 700;
+        color: #d1fae5;
+        line-height: 1.35;
+    }
+
+    /* Top Header Banner */
+    .top-hero {
+        background: linear-gradient(95deg, #d7efe5 0%, #c4e6d8 48%, #145346 100%);
+        border: 1px solid var(--mint-border);
+        border-radius: 16px;
+        padding: 14px 22px;
+        margin-bottom: 16px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+        box-shadow: 0 4px 14px rgba(9, 59, 48, 0.08);
+    }
+
+    .top-hero-left {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+    }
+
+    .top-hero-icon {
+        width: 50px;
+        height: 50px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #0d5243, #10b981);
+        color: #ffffff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 23px;
+        border: 2px solid #ffffff;
+        flex-shrink: 0;
+    }
+
+    .top-hero-title {
+        font-size: 28px;
+        font-weight: 800;
+        color: #092c24;
+        margin: 0;
+        line-height: 1.15;
+    }
+
+    .top-hero-sub {
+        font-size: 13px;
+        color: #1f4d41;
+        margin: 3px 0 0;
+    }
+
+    .ready-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 7px 14px;
+        border-radius: 999px;
+        background: #ecfdf5;
+        border: 1px solid #6ee7b7;
+        color: #065f46;
+        font-size: 12px;
+        font-weight: 800;
+        white-space: nowrap;
+    }
+
+    .ready-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #10b981;
+    }
+
+    /* Sectioned Cards with Dark Forest Header Bar */
+    .dash-card {
+        background: var(--card-bg);
+        border: 1px solid var(--line);
+        border-radius: 15px;
+        overflow: hidden;
+        box-shadow: 0 4px 14px rgba(9, 59, 48, 0.06);
+    }
+
+    .dash-card-bar {
+        background: linear-gradient(90deg, #093b30 0%, #116b57 100%);
+        color: #ffffff;
+        padding: 10px 16px;
+        font-size: 14px;
+        font-weight: 800;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .bar-chip {
+        background: rgba(255, 255, 255, 0.16);
+        border: 1px solid rgba(255, 255, 255, 0.35);
+        color: #ecfdf5;
+        padding: 3px 10px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 700;
+        white-space: nowrap;
+    }
+
+    .dash-card-body {
+        padding: 16px;
+    }
+
+    /* Upload Dropzone Card */
+    .upload-shell {
+        background: linear-gradient(180deg, #effaf5 0%, #e3f4ec 100%);
+        border: 1.5px dashed #34a889;
+        border-radius: 15px;
+        padding: 14px 16px 12px;
+        box-shadow: 0 4px 14px rgba(9, 59, 48, 0.06);
+    }
+
+    .upload-heading {
+        text-align: center;
+        font-size: 18px;
+        font-weight: 800;
+        color: #092c24;
+        margin: 2px 0 2px;
+    }
+
+    .upload-sub {
+        text-align: center;
+        font-size: 12px;
+        color: var(--muted);
+        margin: 0 0 10px;
+    }
+
+    .upload-foot-note {
+        text-align: center;
+        font-size: 11px;
+        color: var(--muted);
+        margin-top: 8px;
+    }
+
+    div[data-testid="stFileUploader"] {
+        background: transparent;
+        border: none;
+        padding: 0;
+    }
+
+    div[data-testid="stFileUploader"] section {
+        background: #ffffff;
+        border: 1px solid #b7dfd0;
+        border-radius: 11px;
+    }
+
+    /* Predicted Class Highlight Box */
+    .pred-banner {
+        border-radius: 11px;
+        padding: 12px 14px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 14px;
+    }
+
+    .pred-check {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        color: #ffffff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 16px;
+        font-weight: 800;
+        flex-shrink: 0;
+    }
+
+    .pred-kicker {
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--muted);
+    }
+
+    .pred-val {
+        font-size: 22px;
+        font-weight: 800;
+        line-height: 1.15;
+    }
+
+    /* Probability Bars */
+    .p-row {
+        margin-bottom: 10px;
+    }
+
+    .p-row:last-of-type {
+        margin-bottom: 0;
+    }
+
+    .p-label-line {
+        display: flex;
+        justify-content: space-between;
+        font-size: 12px;
+        margin-bottom: 4px;
+    }
+
+    .p-label-line span:first-child {
+        font-weight: 700;
+        color: var(--ink);
+    }
+
+    .p-label-line span:last-child {
+        font-weight: 800;
+        color: var(--ink);
+        font-variant-numeric: tabular-nums;
+    }
+
+    .p-track {
+        width: 100%;
+        height: 8px;
+        border-radius: 999px;
+        background: #e2ede8;
+        overflow: hidden;
+    }
+
+    .p-fill {
+        height: 100%;
+        border-radius: 999px;
+    }
+
+    .top-conf-bar {
+        margin-top: 12px;
+        padding-top: 10px;
+        border-top: 1px solid var(--line);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--ink);
+    }
+
+    /* Model Workflow Timeline */
+    .wf-step {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        padding: 9px 0;
+        border-bottom: 1px solid #eef5f1;
+    }
+
+    .wf-step:last-child {
+        border-bottom: none;
+        padding-bottom: 0;
+    }
+
+    .wf-num {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        background: #0d5243;
+        color: #ffffff;
+        font-size: 11px;
+        font-weight: 800;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        margin-top: 1px;
+    }
+
+    .wf-title {
+        font-size: 13px;
+        font-weight: 800;
+        color: var(--ink);
+    }
+
+    .wf-desc {
+        font-size: 11px;
+        color: var(--muted);
+    }
+
+    /* Imaging Results Slot Cards */
+    .img-slot-card {
+        background: #f8fcfa;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 12px;
+    }
+
+    .img-sub-label {
+        font-size: 12px;
+        font-weight: 800;
+        color: var(--ink);
+        margin-bottom: 8px;
+    }
+
+    .slot-placeholder {
+        height: 120px;
+        border-radius: 10px;
+        background: #eff7f3;
+        border: 1px dashed #b7dfd0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        padding: 12px;
+        font-size: 12px;
+        color: var(--muted);
+    }
+
+    /* Bottom Prototype Strip */
+    .proto-strip {
+        margin-top: 16px;
+        background: linear-gradient(90deg, #d7efe5 0%, #c8e8da 100%);
+        border: 1px solid var(--mint-border);
+        border-radius: 12px;
+        padding: 11px 16px;
+        font-size: 12px;
+        color: #092c24;
+    }
+
+    .stButton > button {
+        background: linear-gradient(90deg, #093b30, #116b57);
+        color: #ffffff;
+        border: none;
+        border-radius: 9px;
+        font-weight: 700;
+        font-size: 12px;
+        margin-top: 8px;
+    }
+
+    .stButton > button:hover {
+        background: #062922;
+        color: #ffffff;
+    }
+
+    .stImage img {
+        border-radius: 10px;
+        max-height: 250px;
+        width: 100%;
+        object-fit: contain;
+        background: #f3f9f6;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 # ============================================================
-# 6. SAFE TORCH CHECKPOINT LOADER
+# 5. IMAGE TRANSFORM & MODEL LOADER
 # ============================================================
+
+transform = transforms.Compose(
+    [
+        transforms.ToPILImage(),
+        transforms.Grayscale(num_output_channels=3),
+        transforms.Resize(
+            (IMAGE_SIZE, IMAGE_SIZE),
+            interpolation=transforms.InterpolationMode.BILINEAR,
+        ),
+        transforms.ToTensor(),
+        transforms.Normalize(
+            mean=[0.485, 0.456, 0.406],
+            std=[0.229, 0.224, 0.225],
+        ),
+    ]
+)
+
 
 def safe_torch_load(path: str, device):
-    """
-    Load a checkpoint with weights_only=True, falling back safely.
-
-    Cases handled:
-      1. Modern PyTorch + tensor-only checkpoint → works directly.
-      2. Old PyTorch (no weights_only arg) → TypeError → plain load.
-      3. Modern PyTorch + checkpoint has non-tensor content
-         (e.g. numpy arrays, custom classes) → UnpicklingError
-         → fall back to weights_only=False (trusted file only).
-    """
     try:
         return torch.load(path, map_location=device, weights_only=True)
-
     except TypeError:
-        # PyTorch < 1.13 — weights_only arg doesn't exist yet
         return torch.load(path, map_location=device)
-
     except Exception as err:
         warnings.warn(
             f"weights_only load failed ({type(err).__name__}: {err}). "
-            "Falling back to full pickle load — "
-            "ONLY use with trusted checkpoints.",
+            "Falling back to full pickle load; only use trusted checkpoints.",
             RuntimeWarning,
         )
         return torch.load(path, map_location=device, weights_only=False)
 
 
-# ============================================================
-# 7. LOAD TRAINED DENSENET121
-# ============================================================
-
-@st.cache_resource(show_spinner="Loading AI model...")
+@st.cache_resource(show_spinner="Loading DenseNet121 model...")
 def load_model():
     if not os.path.exists(MODEL_PATH):
-        raise FileNotFoundError(f"Model file not found: {MODEL_PATH}")
+        raise FileNotFoundError(f"Model checkpoint not found: {MODEL_PATH}")
 
     model = models.densenet121(weights=None)
-
-    num_features = model.classifier.in_features
-    model.classifier = nn.Linear(num_features, len(CLASS_NAMES))
+    model.classifier = nn.Linear(model.classifier.in_features, len(CLASS_NAMES))
 
     checkpoint = safe_torch_load(MODEL_PATH, DEVICE)
-
-    # Unwrap common checkpoint formats
     if isinstance(checkpoint, dict):
         if "state_dict" in checkpoint:
             checkpoint = checkpoint["state_dict"]
         elif "model_state_dict" in checkpoint:
             checkpoint = checkpoint["model_state_dict"]
 
-    # Strip DataParallel "module." prefix
-    if checkpoint and all(k.startswith("module.") for k in checkpoint.keys()):
-        checkpoint = {
-            k.replace("module.", "", 1): v
-            for k, v in checkpoint.items()
-        }
+    if isinstance(checkpoint, dict) and checkpoint and all(
+        k.startswith("module.") for k in checkpoint.keys()
+    ):
+        checkpoint = {k.replace("module.", "", 1): v for k, v in checkpoint.items()}
 
     model.load_state_dict(checkpoint)
     model.to(DEVICE)
@@ -255,618 +679,396 @@ def load_model():
 
 
 # ============================================================
-# 8. INTENSITY NORMALIZATION
+# 6. IMAGE & DICOM PROCESSING
 # ============================================================
 
-def normalize_to_uint8(image_array) -> np.ndarray:
-    """Robust percentile-based normalization to uint8."""
-    arr = np.asarray(image_array)
-    arr = np.squeeze(arr)
 
+def normalize_to_uint8(image_array) -> np.ndarray:
+    arr = np.squeeze(np.asarray(image_array))
     if arr.ndim != 2:
         raise ValueError("Expected a 2D grayscale image.")
-
     arr = arr.astype(np.float32)
     arr = np.nan_to_num(arr, nan=0.0, posinf=0.0, neginf=0.0)
-
     low = float(np.percentile(arr, 1))
     high = float(np.percentile(arr, 99))
-
     if high <= low:
         raise ValueError("Invalid image intensity range.")
-
     arr = np.clip(arr, low, high)
     arr = (arr - low) / (high - low) * 255.0
-
     return arr.astype(np.uint8)
 
 
-# ============================================================
-# 9. DICOM DETECTION
-# ============================================================
-
 def looks_like_dicom(file_bytes: bytes, filename: str) -> bool:
-    """
-    Detect DICOM by:
-      - '.dcm' extension (fast path)
-      - 'DICM' magic bytes at offset 128 (standard preamble)
-    Fallback to extension-only for preambless DICOMs.
-    """
-    ext = os.path.splitext(filename)[1].lower()
-    if ext == ".dcm":
+    if os.path.splitext(filename)[1].lower() == ".dcm":
         return True
-    if len(file_bytes) >= 132 and file_bytes[128:132] == b"DICM":
-        return True
-    return False
+    return len(file_bytes) >= 132 and file_bytes[128:132] == b"DICM"
 
-
-# ============================================================
-# 10. DICOM IMAGE PROCESSING
-# ============================================================
 
 def process_dicom(file_bytes: bytes) -> np.ndarray:
     if not HAS_PYDICOM:
-        raise ValueError(
-            "DICOM file detected but `pydicom` is not installed."
-        )
+        raise ValueError("DICOM file detected but `pydicom` is not installed.")
 
     ds = pydicom.dcmread(io.BytesIO(file_bytes))
-
     if not hasattr(ds, "PixelData"):
         raise ValueError("DICOM file does not contain pixel data.")
 
     pixel_array = ds.pixel_array
-
-    # ---- Frame / channel normalization ----
     if pixel_array.ndim == 4:
-        # Multi-frame, multi-channel — take first frame
         pixel_array = pixel_array[0]
-
     elif pixel_array.ndim == 3:
         last_dim = pixel_array.shape[-1]
-        if last_dim in (3, 4):
-            pass  # RGB / RGBA — keep
-        elif last_dim == 1:
-            # (H, W, 1) → (H, W)
-            pixel_array = pixel_array[:, :, 0]
-        else:
-            # Multi-frame (N, H, W) — first frame
+        if last_dim not in (1, 3, 4):
             pixel_array = pixel_array[0]
+        elif last_dim == 1:
+            pixel_array = pixel_array[:, :, 0]
 
-    # ---- Modality LUT ----
     try:
         pixel_array = apply_modality_lut(pixel_array, ds)
     except Exception:
         pass
 
-    # ---- VOI LUT / Windowing ----
     try:
         if hasattr(ds, "WindowCenter") or hasattr(ds, "VOILUTSequence"):
             pixel_array = apply_voi_lut(pixel_array, ds)
     except Exception:
         pass
 
-    # ---- RGB / RGBA DICOM ----
     if pixel_array.ndim == 3 and pixel_array.shape[-1] in (3, 4):
         if pixel_array.shape[-1] == 4:
             pixel_array = pixel_array[:, :, :3]
-
         rgb = np.asarray(pixel_array, dtype=np.float32)
         rgb = np.nan_to_num(rgb, nan=0.0, posinf=0.0, neginf=0.0)
-
-        low = np.percentile(rgb, 1)
-        high = np.percentile(rgb, 99)
+        low, high = np.percentile(rgb, 1), np.percentile(rgb, 99)
         if high <= low:
             raise ValueError("Invalid RGB DICOM intensity range.")
-
         rgb = np.clip(rgb, low, high)
         rgb = ((rgb - low) / (high - low) * 255).astype(np.uint8)
-
         gray = Image.fromarray(rgb).convert("L")
         return normalize_to_uint8(np.array(gray))
 
-    # ---- Grayscale DICOM ----
     img_array = normalize_to_uint8(pixel_array)
-
     photometric = getattr(ds, "PhotometricInterpretation", "").upper()
     if photometric == "MONOCHROME1":
         img_array = 255 - img_array
-
     return img_array
 
 
-# ============================================================
-# 11. UNIFIED IMAGE PROCESSOR
-# ============================================================
-
-def process_uploaded_file(uploaded_file):
-    """
-    Returns (grayscale_uint8_array, RGB_PIL_display).
-    """
-    file_bytes = uploaded_file.getvalue()
-
-    if looks_like_dicom(file_bytes, uploaded_file.name):
+def process_bytes(file_bytes: bytes, filename: str):
+    if looks_like_dicom(file_bytes, filename):
         img_array = process_dicom(file_bytes)
     else:
         image = Image.open(io.BytesIO(file_bytes))
-        image = ImageOps.exif_transpose(image)
-        image = image.convert("L")
+        image = ImageOps.exif_transpose(image).convert("L")
         img_array = normalize_to_uint8(np.array(image))
 
     if img_array is None or img_array.size == 0:
         raise ValueError("Unable to process the uploaded image.")
 
-    img_display = Image.fromarray(img_array).convert("RGB")
-    return img_array, img_display
+    return img_array, Image.fromarray(img_array).convert("RGB")
 
 
 # ============================================================
-# 12. PREDICTION (single forward pass)
+# 7. INFERENCE & GRAD-CAM
 # ============================================================
+
 
 def predict(model, image_array):
-    """
-    Single forward pass: GradCAM internally does forward+backward,
-    and exposes raw model outputs via cam.outputs.
-    Softmax on those gives us classification AND heatmap —
-    no need for a separate torch.no_grad() forward.
-
-    Falls back to classification-only if Grad-CAM fails.
-    """
     img_tensor = transform(image_array).unsqueeze(0).to(DEVICE)
-    target_layers = [model.features[-1]]
-
     cam_image = None
     cam_error = None
 
-    try:
-        with GradCAM(model=model, target_layers=target_layers) as cam:
-            # targets=None → cam automatically uses argmax (predicted class)
-            grayscale_cam = cam(input_tensor=img_tensor, targets=None)
-            outputs = cam.outputs  # raw logits from the same forward pass
+    if HAS_CV2 and HAS_GRADCAM:
+        try:
+            target_layers = [model.features[-1]]
+            with GradCAM(model=model, target_layers=target_layers) as cam:
+                grayscale_cam = cam(input_tensor=img_tensor, targets=None)
+                outputs = cam.outputs
 
-        probabilities = F.softmax(outputs, dim=1)[0]
-        predicted_class_idx = int(torch.argmax(probabilities).item())
-        predicted_class = CLASS_NAMES[predicted_class_idx]
-        confidence = float(probabilities[predicted_class_idx].item())
-        all_probabilities = probabilities.detach().cpu().numpy()
-
-        # Build overlay
-        grayscale_cam = grayscale_cam[0, :]
-        rgb = cv2.resize(image_array, (IMAGE_SIZE, IMAGE_SIZE))
-        rgb = cv2.cvtColor(rgb, cv2.COLOR_GRAY2RGB)
-        rgb = rgb.astype(np.float32) / 255.0
-        cam_image = show_cam_on_image(rgb, grayscale_cam, use_rgb=True)
-
-    except Exception as err:
-        cam_error = f"{type(err).__name__}: {err}"
-
-        # Fallback: classification only
-        with torch.no_grad():
-            outputs = model(img_tensor)
             probabilities = F.softmax(outputs, dim=1)[0]
+            pred_idx = int(torch.argmax(probabilities).item())
+            pred_class = CLASS_NAMES[pred_idx]
+            confidence = float(probabilities[pred_idx].item())
+            all_probs = probabilities.detach().cpu().numpy()
 
-        predicted_class_idx = int(torch.argmax(probabilities).item())
-        predicted_class = CLASS_NAMES[predicted_class_idx]
-        confidence = float(probabilities[predicted_class_idx].item())
-        all_probabilities = probabilities.detach().cpu().numpy()
+            grayscale_cam = grayscale_cam[0, :]
+            rgb = cv2.resize(image_array, (IMAGE_SIZE, IMAGE_SIZE))
+            rgb = cv2.cvtColor(rgb, cv2.COLOR_GRAY2RGB).astype(np.float32) / 255.0
+            cam_image = show_cam_on_image(rgb, grayscale_cam, use_rgb=True)
+            return pred_class, confidence, all_probs, cam_image, None
+        except Exception as err:
+            cam_error = f"{type(err).__name__}: {err}"
+    else:
+        missing = []
+        if not HAS_CV2:
+            missing.append("opencv-python-headless")
+        if not HAS_GRADCAM:
+            missing.append("grad-cam")
+        cam_error = f"Grad-CAM unavailable ({', '.join(missing)})."
 
-    return (
-        predicted_class,
-        confidence,
-        all_probabilities,
-        cam_image,
-        cam_error,
-    )
+    with torch.no_grad():
+        outputs = model(img_tensor)
+        probabilities = F.softmax(outputs, dim=1)[0]
 
+    pred_idx = int(torch.argmax(probabilities).item())
+    pred_class = CLASS_NAMES[pred_idx]
+    confidence = float(probabilities[pred_idx].item())
+    all_probs = probabilities.detach().cpu().numpy()
+    return pred_class, confidence, all_probs, cam_image, cam_error
 
 
 # ============================================================
-# 13. CLINICAL PREMIUM UI + FUNCTIONAL NAVIGATION
+# 8. SESSION STATE & HELPERS
 # ============================================================
 
-def section_header(title: str, subtitle: str | None = None) -> None:
-    subtitle_html = f'<p class="section-subtitle">{html.escape(subtitle)}</p>' if subtitle else ""
-    st.markdown(
-        f'<div class="section-header"><h3>{html.escape(title)}</h3>{subtitle_html}</div>',
-        unsafe_allow_html=True,
-    )
+st.session_state.setdefault("upload_widget_version", 0)
+st.session_state.setdefault("shared_upload", None)
+st.session_state.setdefault("active_page", "AI Analysis")
 
 
-def render_probability_card(class_name: str, probability: float) -> None:
-    percentage = float(probability) * 100
-    color = CLASS_DETAILS[class_name]["color"]
-    st.markdown(
-        f"""
-        <div class="probability-item">
-            <div class="probability-top">
-                <span class="probability-name">{html.escape(class_name)}</span>
-                <span class="probability-value">{percentage:.2f}%</span>
-            </div>
-            <div class="probability-track">
-                <div class="probability-fill" style="width:{percentage:.2f}%;background:{color};"></div>
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+def build_prob_bars(probs) -> str:
+    html_parts = []
+    for idx, cls_name in enumerate(CLASS_NAMES):
+        pct = float(probs[idx]) * 100.0
+        color = CLASS_DETAILS[cls_name]["color"]
+        min_w = "min-width:5px;" if pct > 0.01 else ""
+        html_parts.append(
+            f'<div class="p-row"><div class="p-label-line"><span>{html.escape(cls_name)}</span><span>{pct:.1f}%</span></div><div class="p-track"><div class="p-fill" style="width:{pct:.2f}%;{min_w}background:{color};"></div></div></div>'
+        )
+    return "".join(html_parts)
+
+
+def clear_upload() -> None:
+    st.session_state["shared_upload"] = None
+    st.session_state["upload_widget_version"] += 1
 
 
 def go_to_analysis() -> None:
     st.session_state["active_page"] = "AI Analysis"
 
 
+def sync_upload(uploaded_file) -> dict | None:
+    if uploaded_file is not None:
+        data = {"name": uploaded_file.name, "bytes": uploaded_file.getvalue()}
+        st.session_state["shared_upload"] = data
+        return data
+    return st.session_state.get("shared_upload")
+
+
+def uploader_key(prefix: str) -> str:
+    return f"{prefix}_{st.session_state['upload_widget_version']}"
+
+
+def render_workflow_card() -> None:
+    st.markdown(
+        '<div class="dash-card"><div class="dash-card-bar"><span>⚙️ Model Workflow</span></div><div class="dash-card-body"><div class="wf-step"><div class="wf-num">1</div><div><div class="wf-title">Normalize</div><div class="wf-desc">Preprocess and normalize the X-ray image</div></div></div><div class="wf-step"><div class="wf-num">2</div><div><div class="wf-title">Classify</div><div class="wf-desc">Predict bone density class with DenseNet121</div></div></div><div class="wf-step"><div class="wf-num">3</div><div><div class="wf-title">Explain</div><div class="wf-desc">Generate Grad-CAM visual heatmap</div></div></div></div></div>',
+        unsafe_allow_html=True,
+    )
+
+
 # ============================================================
-# 14. SIDEBAR / NAVIGATION
+# 9. SIDEBAR
 # ============================================================
 
 with st.sidebar:
     st.markdown(
-        """
-        <div class="sidebar-brand">
-            <div class="brand-icon">✚</div>
-            <div>
-                <div class="brand-name">OsteoScan AI</div>
-                <div class="brand-subtitle">MEDICAL IMAGING INTELLIGENCE</div>
-            </div>
-        </div>
-        <div class="sidebar-divider"></div>
-        <div class="sidebar-label">WORKSPACE NAVIGATION</div>
-        """,
+        '<div class="sb-brand-box"><div class="sb-ring">🦴</div><div class="sb-title">OsteoScan AI</div><div class="sb-sub">Medical Imaging Intelligence</div></div>',
         unsafe_allow_html=True,
     )
 
     active_page = st.radio(
-        "Workspace navigation",
+        "Navigation",
         ["AI Analysis", "Imaging Workspace", "Model Information"],
         key="active_page",
         label_visibility="collapsed",
-        format_func=lambda value: {
-            "AI Analysis": "◈  AI Analysis",
-            "Imaging Workspace": "▧  Imaging Workspace",
-            "Model Information": "ⓘ  Model Information",
-        }[value],
+        format_func=lambda v: {
+            "AI Analysis": "🏠  AI Analysis",
+            "Imaging Workspace": "🩻  Imaging Workspace",
+            "Model Information": "ℹ️  Model Information",
+        }[v],
     )
 
     st.markdown(
-        """
-        <div class="sidebar-divider"></div>
-        <div class="sidebar-label">MODEL CONFIGURATION</div>
-        <div class="sidebar-info"><span>Architecture</span><strong>DenseNet121</strong></div>
-        <div class="sidebar-info"><span>Input size</span><strong>224 × 224</strong></div>
-        <div class="sidebar-info"><span>Classes</span><strong>03</strong></div>
-        <div class="sidebar-info"><span>Explainability</span><strong>Grad-CAM</strong></div>
-        """,
-        unsafe_allow_html=True,
-    )
-    st.markdown(
-        f"""
-        <div class="sidebar-info"><span>Compute device</span><strong>{str(DEVICE).upper()}</strong></div>
-        <div class="sidebar-footer">
-            <div class="sidebar-status"><span class="status-dot"></span>Research prototype</div>
-            <p>AI-assisted bone imaging research. Not intended for clinical diagnosis.</p>
-            <div class="sidebar-version">OsteoScan AI · v2.0</div>
-        </div>
-        """,
+        f'<div class="sb-details-card"><div class="sb-details-head">💻 Model Details</div><div class="sb-line"><span>Model</span><strong>: DenseNet121</strong></div><div class="sb-line"><span>Input</span><strong>: 224 × 224</strong></div><div class="sb-line"><span>Classes</span><strong>: 3</strong></div><div class="sb-line"><span>Grad-CAM</span><strong>: Enabled</strong></div><div class="sb-line"><span>Device</span><strong>: {html.escape(str(DEVICE).upper())}</strong></div></div><div class="sb-tagline-box"><span>🛡️</span><span>Better Insights.<br/>Healthier Tomorrow.</span></div>',
         unsafe_allow_html=True,
     )
 
+# ============================================================
+# 10. TOP BANNER
+# ============================================================
 
-# ============================================================
-# 15. SHARED HEADER
-# ============================================================
+weights_ok = os.path.exists(MODEL_PATH)
+status_label = "Model Ready" if weights_ok else "Weights Missing"
 
 st.markdown(
-    """
-    <div class="main-header">
-        <div>
-            <div class="eyebrow">CLINICAL IMAGING • AI RESEARCH PLATFORM</div>
-            <h1>Osteoporosis Analysis</h1>
-            <p>Explore lumbar spine X-ray images with DenseNet121 classification and Grad-CAM explainability.</p>
-        </div>
-        <div class="header-status"><span class="status-dot"></span> SYSTEM READY</div>
-    </div>
-    """,
+    f'<div class="top-hero"><div class="top-hero-left"><div class="top-hero-icon">🦴</div><div><h1 class="top-hero-title">Osteoporosis Analysis</h1><p class="top-hero-sub">Lumbar spine X-ray classification with DenseNet121 and Grad-CAM</p></div></div><div class="ready-pill"><span class="ready-dot"></span><span>{html.escape(status_label)}</span></div></div>',
     unsafe_allow_html=True,
 )
 
-
 # ============================================================
-# 16. MODEL INFORMATION PAGE
+# 11. MODEL INFORMATION PAGE
 # ============================================================
 
 if active_page == "Model Information":
-    section_header(
-        "Model Information",
-        "Architecture, supported categories and interpretation guidance.",
-    )
-    metric_cols = st.columns(3)
-    metrics = [
-        ("MODEL ARCHITECTURE", "DenseNet121", "Deep convolutional network"),
-        ("INPUT RESOLUTION", "224 × 224", "Preprocessing pipeline preserved"),
-        ("EXPLAINABILITY", "Grad-CAM", "Visual model-activation overlay"),
-    ]
-    for col, (label, value, detail) in zip(metric_cols, metrics):
+    c1, c2, c3 = st.columns(3, gap="medium")
+    for col, head, val, sub in [
+        (c1, "Architecture", "DenseNet121", "Feature reuse convolutional network"),
+        (c2, "Input Size", "224 × 224 × 3", "Normalized grayscale 3-channel tensor"),
+        (c3, "Explainability", "Grad-CAM", "Final dense layer gradient attribution"),
+    ]:
         with col:
             st.markdown(
-                f'<div class="info-card"><div><div class="info-label">{label}</div>'
-                f'<div class="info-value">{value}</div><div class="metric-detail">{detail}</div></div></div>',
+                f'<div class="dash-card"><div class="dash-card-bar"><span>{html.escape(head)}</span></div><div class="dash-card-body"><div style="font-size:22px;font-weight:800;margin-bottom:4px;">{html.escape(val)}</div><div class="wf-desc">{html.escape(sub)}</div></div></div>',
                 unsafe_allow_html=True,
             )
 
-    section_header("Classification Categories", "The model returns one of these three trained labels.")
-    class_cols = st.columns(3)
-    class_descriptions = {
-        "Normal": "The model assigned the image to the Normal class.",
-        "Osteopenia": "The model assigned the image to the Osteopenia class.",
-        "Osteoporosis": "The model assigned the image to the Osteoporosis class.",
-    }
-    for col, name in zip(class_cols, CLASS_NAMES):
+    st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
+    k1, k2, k3 = st.columns(3, gap="medium")
+    for col, cls_name in zip([k1, k2, k3], CLASS_NAMES):
+        det = CLASS_DETAILS[cls_name]
         with col:
-            color = CLASS_DETAILS[name]["color"]
             st.markdown(
-                f'<div class="class-info-card"><span class="class-indicator" style="background:{color}"></span>'
-                f'<h4>{name}</h4><p>{class_descriptions[name]}</p></div>',
+                f'<div class="dash-card"><div class="dash-card-bar"><span>{html.escape(cls_name)}</span></div><div class="dash-card-body"><div style="font-size:18px;font-weight:800;color:{det["color"]};margin-bottom:4px;">{html.escape(cls_name)}</div><div class="wf-desc">{html.escape(det["description"])}</div></div></div>',
                 unsafe_allow_html=True,
             )
-
-    section_header("How to use this research interface")
-    st.markdown(
-        """
-        <div class="guide-card">
-            <div class="guide-row"><span>01 · Select an image</span><strong>DICOM / JPG / JPEG / PNG</strong></div>
-            <div class="guide-row"><span>02 · Run the analysis</span><strong>DenseNet121 inference</strong></div>
-            <div class="guide-row"><span>03 · Review model outputs</span><strong>Class scores + Grad-CAM</strong></div>
-            <div class="guide-row"><span>04 · Interpret cautiously</span><strong>Research use only</strong></div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-    st.info(
-        "The displayed softmax scores are model outputs, not clinically calibrated probabilities. "
-        "This research prototype is not a validated diagnostic device."
-    )
-
 
 # ============================================================
-# 17. IMAGING WORKSPACE / UPLOAD
+# 12. IMAGING WORKSPACE PAGE
 # ============================================================
 
 elif active_page == "Imaging Workspace":
-    section_header(
-        "Imaging Workspace",
-        "Add a lumbar spine X-ray to inspect the source image before analysis.",
-    )
-    upload_col, guide_col = st.columns([1.45, 1], gap="large")
-
-    with upload_col:
+    left_w, right_w = st.columns([1.2, 1], gap="medium")
+    with left_w:
         st.markdown(
-            '<div class="upload-heading"><span class="upload-heading-icon">↑</span><div>'
-            '<div class="upload-title">Upload medical image</div>'
-            '<div class="upload-description">Choose a supported X-ray file from your device.</div></div></div>',
+            '<div class="upload-shell"><div class="upload-heading">Upload Lumbar Spine X-ray</div><p class="upload-sub">Drag and drop DICOM, JPG, or PNG files</p></div>',
             unsafe_allow_html=True,
         )
-        uploaded_file = st.file_uploader(
-            "Choose an X-ray image",
+        raw_up = st.file_uploader(
+            "Upload Lumbar Spine X-ray",
             type=["dcm", "jpg", "jpeg", "png"],
-            help="Supported formats: DICOM, JPG, JPEG and PNG.",
             label_visibility="collapsed",
-            key="medical_image_uploader",
+            key=uploader_key("ws_up"),
         )
-
-    with guide_col:
+        active_up = sync_upload(raw_up)
         st.markdown(
-            """
-            <div class="guide-card">
-                <div class="guide-title">Image requirements</div>
-                <div class="guide-row"><span>Supported formats</span><strong>DICOM / JPG / PNG</strong></div>
-                <div class="guide-row"><span>Image modality</span><strong>Lumbar spine X-ray</strong></div>
-                <div class="guide-row"><span>Model input</span><strong>224 × 224 px</strong></div>
-                <div class="guide-row"><span>Model</span><strong>DenseNet121</strong></div>
-            </div>
-            """,
+            '<div class="upload-foot-note">Supported formats: DICOM, JPG, JPEG, PNG</div>',
             unsafe_allow_html=True,
         )
+        if active_up is not None:
+            st.button("Clear Uploaded Image", key="btn_clear_ws", on_click=clear_upload, use_container_width=True)
 
-    if uploaded_file is None:
-        st.markdown(
-            """
-            <div class="empty-state">
-                <div class="empty-icon">＋</div>
-                <h3>Your imaging workspace is ready</h3>
-                <p>Upload a supported image to preview it here. You can then move to AI Analysis to run classification and Grad-CAM.</p>
-                <div class="empty-tags"><span>DICOM</span><span>JPEG</span><span>PNG</span></div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-    else:
+    with right_w:
+        render_workflow_card()
+
+    if active_up is not None:
         try:
-            img_array, img_display = process_uploaded_file(uploaded_file)
-            preview_col, details_col = st.columns([1.2, 1], gap="large")
-            with preview_col:
-                section_header("Image preview", "Review the imported image.")
-                st.image(img_display, use_container_width=True)
-            with details_col:
-                section_header("File details")
-                safe_name = html.escape(uploaded_file.name)
+            img_arr, img_disp = process_bytes(active_up["bytes"], active_up["name"])
+            st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
+            p_c, d_c = st.columns([1.1, 1], gap="medium")
+            with p_c:
+                with st.container(border=True):
+                    st.markdown('<div class="img-sub-label">🖼️ Normalized Preview</div>', unsafe_allow_html=True)
+                    st.image(img_disp, use_container_width=True)
+            with d_c:
                 st.markdown(
-                    f'<div class="guide-card"><div class="guide-row"><span>Filename</span><strong>{safe_name}</strong></div>'
-                    f'<div class="guide-row"><span>Image dimensions</span><strong>{img_array.shape[1]} × {img_array.shape[0]}</strong></div>'
-                    f'<div class="guide-row"><span>Processed format</span><strong>Grayscale</strong></div>'
-                    f'<div class="guide-row"><span>Model input</span><strong>224 × 224</strong></div></div>',
+                    f'<div class="dash-card"><div class="dash-card-bar"><span>📄 File Metadata</span></div><div class="dash-card-body"><div class="sb-line"><span style="color:#4b6b61;">Filename</span><strong style="color:#0f2922;">{html.escape(active_up["name"])}</strong></div><div class="sb-line"><span style="color:#4b6b61;">Dimensions</span><strong style="color:#0f2922;">{img_arr.shape[1]} × {img_arr.shape[0]}</strong></div></div></div>',
                     unsafe_allow_html=True,
                 )
-                st.button(
-                    "Continue to AI Analysis →",
-                    type="primary",
-                    use_container_width=True,
-                    on_click=go_to_analysis,
-                )
+                st.button("Continue to AI Analysis →", on_click=go_to_analysis, use_container_width=True)
         except Exception as err:
-            st.error(f"Image could not be previewed: {err}")
-
+            st.error(f"Could not preview image: {err}")
 
 # ============================================================
-# 18. AI ANALYSIS PAGE
+# 13. AI ANALYSIS PAGE (BENTO GRID MATCHING SCREENSHOT)
 # ============================================================
 
 else:
-    section_header(
-        "AI Analysis",
-        "Upload a lumbar spine X-ray and review the model classification and visual explanation.",
-    )
+    row1_l, row1_r = st.columns([1.05, 1.15], gap="medium")
 
-    upload_col, guide_col = st.columns([1.45, 1], gap="large")
-    with upload_col:
+    with row1_l:
         st.markdown(
-            '<div class="upload-heading"><span class="upload-heading-icon">↑</span><div>'
-            '<div class="upload-title">Upload medical image</div>'
-            '<div class="upload-description">DICOM, JPG, JPEG or PNG files are supported.</div></div></div>',
+            '<div class="upload-shell"><div class="upload-heading">Upload Lumbar Spine X-ray</div><p class="upload-sub">Drag and drop DICOM, JPG, or PNG files</p></div>',
             unsafe_allow_html=True,
         )
-        uploaded_file = st.file_uploader(
-            "Choose an X-ray image",
+        raw_up = st.file_uploader(
+            "Upload Lumbar Spine X-ray",
             type=["dcm", "jpg", "jpeg", "png"],
-            help="Supported formats: DICOM, JPG, JPEG and PNG.",
             label_visibility="collapsed",
-            key="medical_image_uploader",
+            key=uploader_key("an_up"),
         )
-    with guide_col:
+        active_up = sync_upload(raw_up)
         st.markdown(
-            """
-            <div class="guide-card">
-                <div class="guide-title">Analysis pipeline</div>
-                <div class="guide-row"><span>Image processing</span><strong>Grayscale · 224²</strong></div>
-                <div class="guide-row"><span>Classification</span><strong>DenseNet121</strong></div>
-                <div class="guide-row"><span>Explainability</span><strong>Grad-CAM</strong></div>
-                <div class="guide-row"><span>Output classes</span><strong>3 categories</strong></div>
-            </div>
-            """,
+            '<div class="upload-foot-note">Supported formats: DICOM, JPG, JPEG, PNG</div>',
             unsafe_allow_html=True,
         )
+        if active_up is not None:
+            st.button("Clear Uploaded Image", key="btn_clear_an", on_click=clear_upload, use_container_width=True)
 
-    if uploaded_file is None:
-        st.markdown(
-            """
-            <div class="empty-state">
-                <div class="empty-icon">⌁</div>
-                <h3>Ready for image analysis</h3>
-                <p>Upload a lumbar spine X-ray to generate the model prediction, class scores and Grad-CAM visualization.</p>
-                <div class="empty-tags"><span>DenseNet121</span><span>3 classes</span><span>Grad-CAM</span></div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-    else:
-        st.markdown('<div class="content-spacer"></div>', unsafe_allow_html=True)
+    analysis_payload = None
+    if active_up is not None:
         try:
-            img_array, img_display = process_uploaded_file(uploaded_file)
             model = load_model()
+            img_arr, img_disp = process_bytes(active_up["bytes"], active_up["name"])
+            pred_class, conf, probs, cam_img, cam_err = predict(model, img_arr)
+            analysis_payload = (img_arr, img_disp, pred_class, conf, probs, cam_img, cam_err)
+        except Exception as err:
+            st.error(f"Analysis error: {err}")
+            active_up = None
 
-            with st.spinner("Analyzing image and generating Grad-CAM..."):
-                predicted_class, confidence, all_probs, cam_image, cam_error = predict(model, img_array)
-
-            details = CLASS_DETAILS[predicted_class]
-            image_col, result_col = st.columns([1, 1], gap="large")
-
-            with image_col:
-                section_header("Uploaded X-ray", "Processed image supplied to the model.")
-                st.image(img_display, use_container_width=True)
-                st.markdown(
-                    f'<div class="image-meta"><span>FILE</span><strong>{html.escape(uploaded_file.name)}</strong></div>',
-                    unsafe_allow_html=True,
-                )
-
-            with result_col:
-                section_header("Model prediction", "DenseNet121 classification output.")
-                st.markdown(
-                    f"""
-                    <div class="result-card">
-                        <div class="result-overline">PREDICTED CLASS</div>
-                        <div class="result-class" style="color:{details['color']};">{html.escape(predicted_class)}</div>
-                        <div class="result-description">{html.escape(details['description'])}</div>
-                        <div class="confidence-divider"></div>
-                        <div class="confidence-row"><span>Top-class model score</span><strong>{confidence * 100:.2f}%</strong></div>
-                    </div>
-                    """,
-                    unsafe_allow_html=True,
-                )
-
-            st.markdown('<div class="content-spacer"></div>', unsafe_allow_html=True)
-            section_header("Classification breakdown", "Softmax output scores across the three target classes.")
-            prob_col, note_col = st.columns([1.4, 1], gap="large")
-            with prob_col:
-                st.markdown('<div class="probability-card">', unsafe_allow_html=True)
-                for class_name, probability in zip(CLASS_NAMES, all_probs):
-                    render_probability_card(class_name, probability)
-                st.markdown("</div>", unsafe_allow_html=True)
-            with note_col:
-                st.markdown(
-                    """
-                    <div class="interpretation-card">
-                        <div class="interpretation-title">Understanding the scores</div>
-                        <p>Percentages represent the model's softmax output scores for the three trained categories.</p>
-                        <div class="interpretation-note">These values are not clinically calibrated probabilities and must not be interpreted as a confirmed diagnosis.</div>
-                    </div>
-                    """,
-                    unsafe_allow_html=True,
-                )
-
-            st.markdown('<div class="content-spacer"></div>', unsafe_allow_html=True)
-            section_header("Model explainability", "Compare the source image with the Grad-CAM activation overlay.")
-            if cam_image is not None:
-                original_col, cam_col = st.columns(2, gap="large")
-                with original_col:
-                    st.markdown('<div class="visual-heading"><h4>Original X-ray</h4><span>INPUT IMAGE</span></div>', unsafe_allow_html=True)
-                    st.image(img_display, use_container_width=True)
-                with cam_col:
-                    st.markdown('<div class="visual-heading"><h4>Grad-CAM heatmap</h4><span>ACTIVATION OVERLAY</span></div>', unsafe_allow_html=True)
-                    st.image(cam_image, use_container_width=True)
-                st.markdown(
-                    '<div class="gradcam-note"><strong>How to interpret:</strong> The heatmap highlights image regions associated with the model output. It does not establish the presence or absence of disease.</div>',
-                    unsafe_allow_html=True,
-                )
-            else:
-                st.warning("Prediction was generated, but Grad-CAM visualization could not be produced.")
-                if cam_error:
-                    with st.expander("Technical details"):
-                        st.code(cam_error)
-
-            st.markdown('<div class="content-spacer"></div>', unsafe_allow_html=True)
+    with row1_r:
+        if analysis_payload is None:
             st.markdown(
-                """
-                <div class="medical-disclaimer">
-                    <div class="disclaimer-icon">ⓘ</div>
-                    <div><strong>Medical research disclaimer</strong>
-                    <p>OsteoScan AI is an experimental research prototype for AI-assisted medical image classification. It is not a clinically validated diagnostic system. Predictions must not be used for treatment decisions. Consult a qualified healthcare professional for medical evaluation.</p></div>
-                </div>
-                """,
+                '<div class="dash-card"><div class="dash-card-bar"><span>📊 Prediction Summary</span><span class="bar-chip">Confidence: --%</span></div><div class="dash-card-body"><div class="pred-banner" style="background:#e6f4ee;border:1px solid #9fd3be;"><div class="pred-check" style="background:#10b981;">✓</div><div><div class="pred-kicker">Predicted Class:</div><div class="pred-val" style="color:#065f46;">Awaiting X-Ray</div></div></div><div class="p-row"><div class="p-label-line"><span>Normal</span><span>--%</span></div><div class="p-track"><div class="p-fill" style="width:0%;background:#059669;"></div></div></div><div class="p-row"><div class="p-label-line"><span>Osteopenia</span><span>--%</span></div><div class="p-track"><div class="p-fill" style="width:0%;background:#d97706;"></div></div></div><div class="p-row"><div class="p-label-line"><span>Osteoporosis</span><span>--%</span></div><div class="p-track"><div class="p-fill" style="width:0%;background:#dc2626;"></div></div></div><div class="top-conf-bar"><span>🛡️ Top Confidence</span><span style="color:#059669;">--%</span></div></div></div>',
+                unsafe_allow_html=True,
+            )
+        else:
+            _, _, pred_class, conf, probs, _, _ = analysis_payload
+            det = CLASS_DETAILS[pred_class]
+            bars_html = build_prob_bars(probs)
+            conf_pct = conf * 100.0
+            st.markdown(
+                f'<div class="dash-card"><div class="dash-card-bar"><span>📊 Prediction Summary</span><span class="bar-chip">Confidence: {conf_pct:.1f}%</span></div><div class="dash-card-body"><div class="pred-banner" style="background:{det["banner_bg"]};border:1px solid {det["banner_border"]};"><div class="pred-check" style="background:{det["color"]};">✓</div><div><div class="pred-kicker">Predicted Class:</div><div class="pred-val" style="color:{det["color"]};">{html.escape(pred_class)}</div></div></div>{bars_html}<div class="top-conf-bar"><span>🛡️ Top Confidence</span><span style="color:{det["color"]};">{conf_pct:.1f}%</span></div></div></div>',
                 unsafe_allow_html=True,
             )
 
-        except FileNotFoundError as err:
-            st.error(str(err))
-            st.info("Place `best_lumos_densenet.pth` in the same folder as `app.py`.")
-        except ValueError as err:
-            st.error(f"Image could not be processed: {err}")
-        except Exception as err:
-            st.error("Unable to complete image analysis.")
-            with st.expander("View technical error"):
-                st.code(f"{type(err).__name__}: {err}")
-                st.caption("Full traceback is available in the server logs.")
+    st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
+    row2_l, row2_r = st.columns([1.25, 0.95], gap="medium")
 
+    with row2_l:
+        if analysis_payload is None:
+            st.markdown(
+                '<div class="dash-card"><div class="dash-card-bar"><span>🖼️ Imaging Results</span></div><div class="dash-card-body"><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;"><div class="img-slot-card"><div class="img-sub-label">🖼️ Original X-ray</div><div class="slot-placeholder">Upload an X-ray scan to preview.</div></div><div class="img-slot-card"><div class="img-sub-label">🌈 Grad-CAM Heatmap</div><div class="slot-placeholder">Heatmap appears after inference.</div></div></div></div></div>',
+                unsafe_allow_html=True,
+            )
+        else:
+            _, img_disp, _, _, _, cam_img, cam_err = analysis_payload
+            st.markdown(
+                '<div class="dash-card"><div class="dash-card-bar"><span>🖼️ Imaging Results</span></div></div>',
+                unsafe_allow_html=True,
+            )
+            st.markdown("<div style='height:10px;'></div>", unsafe_allow_html=True)
+            v_left, v_right = st.columns(2, gap="medium")
+            with v_left:
+                with st.container(border=True):
+                    st.markdown('<div class="img-sub-label">🖼️ Original X-ray</div>', unsafe_allow_html=True)
+                    st.image(img_disp, use_container_width=True)
+            with v_right:
+                with st.container(border=True):
+                    st.markdown('<div class="img-sub-label">🌈 Grad-CAM Heatmap</div>', unsafe_allow_html=True)
+                    if cam_img is not None:
+                        st.image(cam_img, use_container_width=True)
+                    else:
+                        st.info("Heatmap unavailable.")
+                        if cam_err:
+                            st.caption(cam_err)
+
+    with row2_r:
+        render_workflow_card()
 
 # ============================================================
-# 19. FOOTER
+# 14. RESEARCH PROTOTYPE DISCLAIMER
 # ============================================================
 
 st.markdown(
-    """
-    <div class="app-footer">
-        <div class="footer-brand">OsteoScan AI<span>Clinical Premium · Medical Imaging Research</span></div>
-        <div class="footer-copy">DenseNet121 · Grad-CAM · Research prototype</div>
-    </div>
-    """,
+    '<div class="proto-strip">💡 <strong>Research Prototype:</strong> OsteoScan AI is for research and educational use only. Not intended for clinical diagnosis or medical decision-making.</div>',
     unsafe_allow_html=True,
 )

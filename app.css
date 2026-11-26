@@ -1,10 +1,9 @@
-
 /* =========================================================
    OSTEOSCAN AI — CLINICAL PREMIUM UI
-   Clean stylesheet for the Streamlit application
+   Unified & cleaned stylesheet for Streamlit
    ========================================================= */
 
-/* -------------------- 1. THEME -------------------- */
+/* -------------------- 1. THEME TOKENS -------------------- */
 
 :root {
     --os-navy-900: #142b45;
@@ -20,29 +19,35 @@
 
     --os-bg: #f4f8fb;
     --os-surface: #ffffff;
-    --os-border: #e1eaf0;
+    --os-border: #dce8ed;
 
     --os-text: #263b50;
     --os-text-muted: #718397;
 
-    --os-shadow-xs: 0 2px 8px rgba(25, 55, 80, 0.05);
-    --os-shadow-sm: 0 5px 18px rgba(25, 55, 80, 0.07);
-    --os-shadow-md: 0 10px 30px rgba(25, 55, 80, 0.09);
+    --os-shadow-xs: 0 2px 8px rgba(25, 55, 80, 0.045);
+    --os-shadow-sm: 0 5px 18px rgba(25, 55, 80, 0.065);
+    --os-shadow-md: 0 10px 28px rgba(25, 55, 80, 0.085);
 
     --os-r-sm: 10px;
     --os-r-md: 16px;
-    --os-r-lg: 22px;
+    --os-r-lg: 20px;
     --os-r-pill: 999px;
 }
 
-/* -------------------- 2. GLOBAL -------------------- */
+/* -------------------- 2. GLOBAL & LAYOUT -------------------- */
 
 html {
     scroll-behavior: smooth;
 }
 
 .stApp {
-    background: var(--os-bg);
+    background:
+        radial-gradient(
+            ellipse at 85% 0%,
+            rgba(32, 170, 165, 0.055),
+            transparent 38%
+        ),
+        var(--os-bg);
     color: var(--os-text);
     font-family: "Inter", "Segoe UI", Arial, sans-serif;
 }
@@ -54,9 +59,17 @@ html {
 }
 
 .block-container {
-    max-width: 1450px;
-    padding-top: 2.2rem;
-    padding-bottom: 2.5rem;
+    max-width: 1380px;
+    padding-top: 1.75rem;
+    padding-bottom: 2.75rem;
+}
+
+[data-testid="stHorizontalBlock"] {
+    gap: 1.35rem;
+}
+
+[data-testid="stVerticalBlock"] {
+    gap: 0.8rem;
 }
 
 h1, h2, h3, h4, h5, h6 {
@@ -71,63 +84,65 @@ p {
 /* -------------------- 3. SIDEBAR -------------------- */
 
 section[data-testid="stSidebar"] {
-    background: #ffffff;
+    background: var(--os-surface);
     border-right: 1px solid var(--os-border);
+    box-shadow: 3px 0 18px rgba(25, 55, 80, 0.025);
 }
 
 section[data-testid="stSidebar"] > div {
-    padding-top: 1.5rem;
+    padding-top: 1.35rem;
 }
 
 .sidebar-brand {
     display: flex;
     align-items: center;
-    gap: 13px;
-    padding: 8px 5px 18px;
+    gap: 12px;
+    padding: 6px 4px 18px;
 }
 
 .brand-icon {
-    width: 43px;
-    height: 43px;
-    min-width: 43px;
+    width: 42px;
+    height: 42px;
+    min-width: 42px;
     display: flex;
     align-items: center;
     justify-content: center;
     border-radius: 13px;
     color: #ffffff;
-    background: linear-gradient(135deg, #087f82, #20aaa5);
-    font-size: 23px;
+    background: linear-gradient(135deg, var(--os-teal-700), var(--os-teal-500));
+    font-size: 21px;
     font-weight: 800;
 }
 
 .brand-name {
     color: var(--os-navy-900);
-    font-size: 19px;
+    font-size: 18px;
     font-weight: 800;
-    line-height: 1.35;
+    line-height: 1.25;
 }
 
 .brand-subtitle {
     color: var(--os-teal-700);
     font-size: 9px;
     font-weight: 800;
-    letter-spacing: 1.2px;
-    line-height: 1.5;
+    letter-spacing: 1.1px;
+    line-height: 1.4;
+    margin-top: 2px;
 }
 
 .sidebar-divider {
     width: 100%;
     height: 1px;
-    margin: 12px 0 18px;
+    margin: 12px 0 16px;
     background: var(--os-border);
 }
 
 .sidebar-label {
-    margin: 15px 0 10px;
+    margin: 14px 0 9px;
     color: #8b9aaa;
     font-size: 10px;
     font-weight: 800;
-    letter-spacing: 1.5px;
+    letter-spacing: 1.4px;
 }
 
 .sidebar-info {
@@ -135,9 +150,13 @@ section[data-testid="stSidebar"] > div {
     justify-content: space-between;
     align-items: center;
     gap: 10px;
-    padding: 10px 2px;
+    padding: 9px 2px;
     border-bottom: 1px solid #edf2f5;
     font-size: 12px;
+}
+
+.sidebar-info:last-of-type {
+    border-bottom: none;
 }
 
 .sidebar-info span {
@@ -152,8 +171,8 @@ section[data-testid="stSidebar"] > div {
 }
 
 .sidebar-footer {
-    margin-top: 25px;
-    padding: 16px;
+    margin-top: 22px;
+    padding: 15px;
     background: var(--os-teal-50);
     border: 1px solid var(--os-teal-100);
     border-radius: var(--os-r-md);
@@ -169,13 +188,13 @@ section[data-testid="stSidebar"] > div {
 }
 
 .sidebar-footer p {
-    margin: 10px 0;
+    margin: 9px 0;
     font-size: 11px;
     line-height: 1.6;
 }
 
 .sidebar-version {
-    padding-top: 10px;
+    padding-top: 9px;
     border-top: 1px solid var(--os-teal-100);
     color: #78918f;
     font-size: 10px;
@@ -191,7 +210,7 @@ section[data-testid="stSidebar"] > div {
     min-width: 8px;
     border-radius: 50%;
     background: #19b58a;
-    box-shadow: 0 0 0 4px rgba(25, 181, 138, 0.12);
+    box-shadow: 0 0 0 4px rgba(25, 181, 138, 0.14);
     flex-shrink: 0;
 }
 
@@ -200,7 +219,6 @@ section[data-testid="stSidebar"] > div {
 .main-header {
     width: 100%;
     min-width: 0;
-    min-height: 130px;
     box-sizing: border-box;
 
     display: flex;
@@ -209,50 +227,43 @@ section[data-testid="stSidebar"] > div {
     align-items: center;
     flex-wrap: wrap;
 
-    gap: 22px;
-    padding: 12px 0 25px;
-    margin: 0 0 30px;
+    gap: 20px;
+    padding: 14px 0 22px;
+    margin: 0 0 18px;
 
     border-bottom: 1px solid var(--os-border);
     overflow: visible;
+    opacity: 1;
+    transform: none;
 }
 
 .main-header .header-content {
-    flex: 1 1 400px;
+    flex: 1 1 420px;
     min-width: 0;
-    max-width: 850px;
+    max-width: 860px;
     overflow: visible;
+    opacity: 1;
+    transform: none;
 }
-
-/* Eyebrow text visibility fix */
 
 .main-header .eyebrow {
     display: block;
     position: static;
-
     width: fit-content;
     max-width: 100%;
-    height: auto;
-    min-height: 24px;
-
     box-sizing: border-box;
-    padding: 3px 0 5px;
-    margin: 0 0 9px;
-
-    overflow: visible;
-    white-space: normal;
-    line-height: 1.6;
+    padding: 2px 0 4px;
+    margin: 0 0 8px;
 
     color: var(--os-teal-700);
     -webkit-text-fill-color: var(--os-teal-700);
-
     font-size: 10px;
     font-weight: 800;
-    letter-spacing: 2px;
+    letter-spacing: 1.9px;
     text-transform: uppercase;
-
+    line-height: 1.5;
+    white-space: normal;
     opacity: 1;
-    transform: none;
 }
 
 .main-header h1 {
@@ -261,12 +272,10 @@ section[data-testid="stSidebar"] > div {
     padding: 0;
 
     color: var(--os-navy-900);
-    font-size: clamp(27px, 3.2vw, 38px);
+    font-size: clamp(28px, 3.3vw, 40px);
     font-weight: 800;
-    line-height: 1.25;
-    letter-spacing: -0.9px;
-
-    overflow: visible;
+    line-height: 1.2;
+    letter-spacing: -1px;
 }
 
 .main-header p {
@@ -276,65 +285,48 @@ section[data-testid="stSidebar"] > div {
 
     color: var(--os-text-muted);
     font-size: 13px;
-    line-height: 1.7;
-
-    overflow: visible;
+    line-height: 1.65;
 }
-
-/* SYSTEM READY pill visibility fix */
 
 .main-header .header-status {
     display: inline-flex;
     flex: 0 0 auto;
-
     align-items: center;
     justify-content: center;
     gap: 10px;
 
-    width: auto;
-    min-width: max-content;
-    min-height: 44px;
-    height: auto;
-
+    min-height: 42px;
     box-sizing: border-box;
-    padding: 11px 18px;
-    margin: 4px 0;
-
-    overflow: visible;
-    white-space: nowrap;
-    line-height: 1.5;
+    padding: 10px 17px;
 
     color: var(--os-teal-700);
-    background: var(--os-teal-50);
+    background: linear-gradient(135deg, var(--os-teal-50), #e3f6f2);
     border: 1px solid var(--os-teal-200);
     border-radius: var(--os-r-pill);
 
     font-size: 10px;
     font-weight: 800;
     letter-spacing: 1px;
-
+    line-height: 1.4;
+    white-space: nowrap;
+    box-shadow: 0 4px 14px rgba(8, 127, 130, 0.07);
     opacity: 1;
-    box-shadow: var(--os-shadow-xs);
-}
-
-.main-header .header-status span {
-    display: inline-block;
-    line-height: 1.5;
-    overflow: visible;
+    transform: none;
 }
 
 /* -------------------- 6. SECTION HEADERS -------------------- */
 
 .section-header {
-    margin: 25px 0 18px;
+    margin: 14px 0 16px;
 }
 
 .section-header h3 {
-    margin: 0 0 5px;
+    margin: 0 0 4px;
     color: var(--os-navy-900);
     font-size: 20px;
     font-weight: 800;
-    line-height: 1.4;
+    letter-spacing: -0.35px;
+    line-height: 1.35;
 }
 
 .section-subtitle {
@@ -357,17 +349,26 @@ section[data-testid="stSidebar"] > div {
     border: 1px solid var(--os-border);
     border-radius: var(--os-r-md);
     box-shadow: var(--os-shadow-xs);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.info-card:hover,
+.class-info-card:hover,
+.guide-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--os-shadow-sm);
 }
 
 .info-card {
-    min-height: 125px;
+    min-height: 120px;
     display: flex;
-    align-items: center;
-    padding: 22px;
+    flex-direction: column;
+    justify-content: center;
+    padding: 20px;
 }
 
 .info-label {
-    margin-bottom: 10px;
+    margin-bottom: 8px;
     color: #8292a2;
     font-size: 10px;
     font-weight: 800;
@@ -376,9 +377,9 @@ section[data-testid="stSidebar"] > div {
 
 .info-value {
     color: var(--os-navy-900);
-    font-size: 23px;
+    font-size: 22px;
     font-weight: 800;
-    line-height: 1.3;
+    line-height: 1.25;
 }
 
 .metric-detail {
@@ -388,14 +389,13 @@ section[data-testid="stSidebar"] > div {
 }
 
 .class-info-card {
-    position: relative;
-    min-height: 130px;
+    min-height: 124px;
     padding: 20px;
 }
 
 .class-info-card h4 {
-    margin: 12px 0 7px;
-    font-size: 17px;
+    margin: 10px 0 6px;
+    font-size: 16px;
     font-weight: 800;
 }
 
@@ -412,16 +412,18 @@ section[data-testid="stSidebar"] > div {
     border-radius: 50%;
 }
 
-/* -------------------- 8. GUIDE CARD -------------------- */
+/* -------------------- 8. GUIDE & PIPELINE CARD -------------------- */
 
 .guide-card {
-    padding: 20px;
+    padding: 22px;
 }
 
 .guide-title {
-    margin-bottom: 14px;
+    margin-bottom: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #edf2f5;
     color: var(--os-navy-900);
-    font-size: 15px;
+    font-size: 16px;
     font-weight: 800;
 }
 
@@ -431,14 +433,14 @@ section[data-testid="stSidebar"] > div {
     justify-content: space-between;
     gap: 12px;
 
-    padding: 12px 0;
+    padding: 13px 0;
     border-bottom: 1px solid #edf2f5;
-
     font-size: 12px;
 }
 
 .guide-row:last-child {
     border-bottom: none;
+    padding-bottom: 4px;
 }
 
 .guide-row span {
@@ -447,25 +449,24 @@ section[data-testid="stSidebar"] > div {
 
 .guide-row strong {
     color: var(--os-navy-800);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
     text-align: right;
 }
 
-/* -------------------- 9. UPLOAD SECTION -------------------- */
+/* -------------------- 9. UPLOAD & WORKSPACE WELCOME -------------------- */
 
 .upload-heading {
     display: flex;
     align-items: center;
     gap: 13px;
-    margin: 8px 0 15px;
+    margin: 4px 0 12px;
 }
 
 .upload-heading-icon {
     width: 42px;
     height: 42px;
     min-width: 42px;
-
     display: flex;
     align-items: center;
     justify-content: center;
@@ -473,8 +474,8 @@ section[data-testid="stSidebar"] > div {
     border-radius: 12px;
     color: var(--os-teal-700);
     background: var(--os-teal-50);
-
-    font-size: 23px;
+    border: 1px solid var(--os-teal-100);
+    font-size: 21px;
     font-weight: 700;
 }
 
@@ -482,94 +483,80 @@ section[data-testid="stSidebar"] > div {
     color: var(--os-navy-900);
     font-size: 15px;
     font-weight: 800;
+    letter-spacing: -0.2px;
 }
 
 .upload-description {
-    margin-top: 4px;
+    margin-top: 3px;
     color: var(--os-text-muted);
     font-size: 11px;
 }
 
 div[data-testid="stFileUploader"] {
-    padding: 12px;
-    background: #ffffff;
-    border: 1px dashed #a9cecf;
+    padding: 14px;
+    background: rgba(255, 255, 255, 0.94);
+    border: 1px dashed #91c7c5;
     border-radius: var(--os-r-md);
+    box-shadow: var(--os-shadow-xs);
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+div[data-testid="stFileUploader"]:hover {
+    border-color: var(--os-teal-600);
+    box-shadow: var(--os-shadow-sm);
 }
 
 div[data-testid="stFileUploader"] section {
     background: var(--os-teal-50);
-    border-radius: var(--os-r-sm);
+    border: 1px solid #e0f1ee;
+    border-radius: 12px;
 }
 
 div[data-testid="stFileUploader"] button {
     border-radius: 8px;
 }
 
-/* -------------------- 10. EMPTY STATE -------------------- */
-
-.empty-state {
-    margin-top: 24px;
-    padding: 48px 25px;
-
-    text-align: center;
-    background: #ffffff;
-
-    border: 1px dashed #c9dce2;
+.workspace-welcome {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    background: linear-gradient(120deg, #ffffff, #f2fbf9);
+    border: 1px solid #d7ebe9;
     border-radius: var(--os-r-lg);
+    padding: 22px 24px;
+    margin: 14px 0 6px;
+    box-shadow: var(--os-shadow-xs);
 }
 
-.empty-icon {
-    width: 58px;
-    height: 58px;
-
+.welcome-icon {
+    width: 52px;
+    height: 52px;
+    min-width: 52px;
+    border-radius: 16px;
+    background: var(--os-teal-100);
+    color: var(--os-teal-700);
     display: flex;
     align-items: center;
     justify-content: center;
-
-    margin: 0 auto 18px;
-
-    border-radius: 18px;
-    color: var(--os-teal-700);
-    background: var(--os-teal-50);
-
-    font-size: 30px;
-    font-weight: 600;
+    font-size: 26px;
+    font-weight: 700;
 }
 
-.empty-state h3 {
-    margin: 0 0 10px;
+.workspace-welcome h3 {
     color: var(--os-navy-900);
-    font-size: 19px;
+    font-size: 17px;
     font-weight: 800;
+    margin: 0 0 4px;
 }
 
-.empty-state p {
-    max-width: 570px;
-    margin: 0 auto;
+.workspace-welcome p {
+    color: var(--os-text-muted);
     font-size: 12px;
-    line-height: 1.8;
+    line-height: 1.65;
+    margin: 0;
 }
 
-.empty-tags {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 8px;
-    margin-top: 20px;
-}
-
-.empty-tags span {
-    padding: 7px 13px;
-    color: var(--os-teal-700);
-    background: var(--os-teal-50);
-    border: 1px solid var(--os-teal-100);
-    border-radius: var(--os-r-pill);
-    font-size: 10px;
-    font-weight: 800;
-}
-
-/* -------------------- 11. IMAGE PREVIEW -------------------- */
+/* -------------------- 10. IMAGE PREVIEW & META -------------------- */
 
 .image-meta {
     display: flex;
@@ -577,46 +564,48 @@ div[data-testid="stFileUploader"] button {
     align-items: center;
     gap: 12px;
 
-    margin-top: 12px;
-    padding: 12px 15px;
+    margin-top: 10px;
+    padding: 11px 14px;
 
-    background: #ffffff;
+    background: var(--os-surface);
     border: 1px solid var(--os-border);
     border-radius: var(--os-r-sm);
-
     font-size: 11px;
 }
 
 .image-meta span {
     color: var(--os-text-muted);
-    font-weight: 800;
-    letter-spacing: 1px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
 }
 
 .image-meta strong {
     color: var(--os-navy-800);
     overflow-wrap: anywhere;
+    text-align: right;
 }
 
-/* -------------------- 12. RESULT CARD -------------------- */
+/* -------------------- 11. RESULT, PROBABILITY & SUMMARY -------------------- */
 
 .result-card {
-    padding: 23px;
-    border-top: 3px solid var(--os-teal-600);
+    padding: 24px;
+    border-top: 4px solid var(--os-teal-600);
+    background: linear-gradient(145deg, #ffffff, #f9fdfd);
 }
 
 .result-overline {
-    color: #8292a2;
+    color: var(--os-teal-600);
     font-size: 10px;
     font-weight: 800;
-    letter-spacing: 1.4px;
+    letter-spacing: 1.3px;
 }
 
 .result-class {
-    margin: 12px 0 8px;
-    font-size: clamp(25px, 3vw, 34px);
+    margin: 10px 0 8px;
+    font-size: clamp(26px, 3vw, 34px);
     font-weight: 800;
-    line-height: 1.3;
+    line-height: 1.25;
+    letter-spacing: -0.6px;
     overflow-wrap: anywhere;
 }
 
@@ -628,7 +617,7 @@ div[data-testid="stFileUploader"] button {
 
 .confidence-divider {
     height: 1px;
-    margin: 18px 0;
+    margin: 16px 0 14px;
     background: var(--os-border);
 }
 
@@ -646,18 +635,16 @@ div[data-testid="stFileUploader"] button {
 
 .confidence-row strong {
     color: var(--os-navy-900);
-    font-size: 18px;
+    font-size: 19px;
     font-weight: 800;
 }
 
-/* -------------------- 13. PROBABILITY BARS -------------------- */
-
 .probability-card {
-    padding: 20px;
+    padding: 22px;
 }
 
 .probability-item {
-    margin-bottom: 20px;
+    margin-bottom: 18px;
 }
 
 .probability-item:last-child {
@@ -668,7 +655,7 @@ div[data-testid="stFileUploader"] button {
     display: flex;
     justify-content: space-between;
     gap: 10px;
-    margin-bottom: 9px;
+    margin-bottom: 8px;
 }
 
 .probability-name {
@@ -685,9 +672,9 @@ div[data-testid="stFileUploader"] button {
 
 .probability-track {
     width: 100%;
-    height: 9px;
+    height: 10px;
     overflow: hidden;
-    background: #edf2f5;
+    background: #eaf1f4;
     border-radius: var(--os-r-pill);
 }
 
@@ -695,31 +682,30 @@ div[data-testid="stFileUploader"] button {
     height: 100%;
     min-width: 0;
     border-radius: var(--os-r-pill);
-    transition: width 0.4s ease;
+    transition: width 0.35s ease;
 }
-
-/* -------------------- 14. INTERPRETATION -------------------- */
 
 .interpretation-card {
     height: 100%;
-    padding: 21px;
+    padding: 22px;
 }
 
 .interpretation-title {
-    margin-bottom: 12px;
+    margin-bottom: 10px;
     color: var(--os-navy-900);
-    font-size: 15px;
+    font-size: 16px;
     font-weight: 800;
 }
 
 .interpretation-card p {
     font-size: 12px;
-    line-height: 1.8;
+    line-height: 1.75;
+    margin: 0;
 }
 
 .interpretation-note {
-    margin-top: 18px;
-    padding: 13px;
+    margin-top: 16px;
+    padding: 12px 14px;
 
     color: #8b7138;
     background: #fff9e9;
@@ -727,71 +713,67 @@ div[data-testid="stFileUploader"] button {
     border-radius: var(--os-r-sm);
 
     font-size: 11px;
-    line-height: 1.7;
+    line-height: 1.65;
 }
 
-/* -------------------- 15. GRAD-CAM -------------------- */
+/* -------------------- 12. GRAD-CAM & DISCLAIMER -------------------- */
 
 .visual-heading {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-
-    margin: 10px 0 12px;
+    margin: 12px 0 12px;
 }
 
 .visual-heading h4 {
     margin: 0;
     color: var(--os-navy-900);
-    font-size: 14px;
+    font-size: 15px;
     font-weight: 800;
 }
 
 .visual-heading span {
     color: var(--os-teal-700);
-    font-size: 9px;
+    font-size: 10px;
     font-weight: 800;
-    letter-spacing: 1px;
+    letter-spacing: 0.9px;
 }
 
 .gradcam-note {
-    margin-top: 15px;
-    padding: 15px 18px;
+    margin-top: 12px;
+    padding: 14px 16px;
 
     color: var(--os-text-muted);
     background: var(--os-teal-50);
     border: 1px solid var(--os-teal-100);
-    border-radius: var(--os-r-sm);
-
+    border-radius: 12px;
     font-size: 11px;
-    line-height: 1.7;
+    line-height: 1.65;
 }
 
 .gradcam-note strong {
     color: var(--os-teal-700);
 }
 
-/* -------------------- 16. MEDICAL DISCLAIMER -------------------- */
-
 .medical-disclaimer {
     display: flex;
     align-items: flex-start;
     gap: 14px;
 
-    margin-top: 25px;
-    padding: 19px;
+    margin-top: 22px;
+    padding: 18px 20px;
 
     background: #fffaf0;
     border: 1px solid #f0e4c7;
     border-radius: var(--os-r-md);
+    box-shadow: 0 3px 12px rgba(25, 55, 80, 0.025);
 }
 
 .disclaimer-icon {
     width: 30px;
     height: 30px;
     min-width: 30px;
-
     display: flex;
     align-items: center;
     justify-content: center;
@@ -799,7 +781,6 @@ div[data-testid="stFileUploader"] button {
     color: #a47b2f;
     background: #f8edcf;
     border-radius: 50%;
-
     font-size: 16px;
 }
 
@@ -809,38 +790,31 @@ div[data-testid="stFileUploader"] button {
 }
 
 .medical-disclaimer p {
-    margin: 6px 0 0;
+    margin: 5px 0 0;
     color: #897b60;
     font-size: 11px;
-    line-height: 1.8;
-}
-
-/* -------------------- 17. GUIDE / INSTRUCTIONS -------------------- */
-
-.guide-row strong,
-.guide-row span {
-    overflow-wrap: anywhere;
+    line-height: 1.75;
 }
 
 .content-spacer {
     height: 12px;
 }
 
-/* -------------------- 18. BUTTONS -------------------- */
+/* -------------------- 13. CONTROLS & STREAMLIT WIDGETS -------------------- */
 
 .stButton > button {
-    min-height: 42px;
+    min-height: 43px;
     padding: 10px 20px;
 
     color: #ffffff;
-    background: linear-gradient(135deg, #087f82, #0b9695);
-
-    border: 1px solid #087f82;
-    border-radius: 10px;
+    background: linear-gradient(135deg, var(--os-teal-700), var(--os-teal-600));
+    border: 1px solid var(--os-teal-700);
+    border-radius: 11px;
 
     font-size: 12px;
     font-weight: 800;
-
+    letter-spacing: 0.2px;
+    box-shadow: 0 4px 12px rgba(8, 127, 130, 0.12);
     transition: all 0.2s ease;
 }
 
@@ -848,7 +822,8 @@ div[data-testid="stFileUploader"] button {
     color: #ffffff;
     background: #076e72;
     border-color: #076e72;
-    box-shadow: var(--os-shadow-sm);
+    transform: translateY(-1px);
+    box-shadow: 0 7px 17px rgba(8, 127, 130, 0.18);
 }
 
 .stButton > button:focus {
@@ -857,49 +832,58 @@ div[data-testid="stFileUploader"] button {
     box-shadow: 0 0 0 3px rgba(11, 150, 149, 0.16);
 }
 
-/* -------------------- 19. RADIO NAVIGATION -------------------- */
-
 section[data-testid="stSidebar"] div[role="radiogroup"] {
-    gap: 7px;
+    gap: 6px;
 }
 
 section[data-testid="stSidebar"] div[role="radiogroup"] label {
-    padding: 9px 11px;
-    border-radius: 9px;
-    transition: background 0.2s ease;
+    padding: 9px 12px;
+    border-radius: 10px;
+    transition: background 0.18s ease, color 0.18s ease;
 }
 
 section[data-testid="stSidebar"] div[role="radiogroup"] label:hover {
     background: var(--os-teal-50);
 }
 
-/* -------------------- 20. ALERTS -------------------- */
-
-div[data-testid="stAlert"] {
-    border-radius: var(--os-r-sm);
-    font-size: 12px;
+section[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) {
+    background: var(--os-teal-100);
+    color: var(--os-teal-700);
+    font-weight: 700;
 }
 
-/* -------------------- 21. EXPANDER -------------------- */
+div[data-testid="stAlert"],
+div[data-testid="stExpander"] {
+    border-radius: 12px;
+}
 
 div[data-testid="stExpander"] {
-    background: #ffffff;
+    background: var(--os-surface);
     border: 1px solid var(--os-border);
-    border-radius: var(--os-r-sm);
 }
 
-/* -------------------- 22. FOOTER -------------------- */
+div[data-testid="stVerticalBlockBorderWrapper"] {
+    border-color: var(--os-border);
+    border-radius: 16px;
+    background: var(--os-surface);
+    box-shadow: var(--os-shadow-xs);
+}
+
+.stImage img {
+    border-radius: 14px;
+}
+
+/* -------------------- 14. FOOTER & STREAMLIT CHROME -------------------- */
 
 .app-footer {
     display: flex;
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: 15px;
+    gap: 14px;
 
-    margin-top: 45px;
-    padding: 20px 0 5px;
-
+    margin-top: 36px;
+    padding: 18px 0 6px;
     border-top: 1px solid var(--os-border);
 }
 
@@ -911,23 +895,18 @@ div[data-testid="stExpander"] {
 
 .footer-brand span {
     display: block;
-    margin-top: 4px;
+    margin-top: 3px;
     color: var(--os-text-muted);
     font-size: 10px;
     font-weight: 500;
 }
 
-.footer-copy {
+.app-footer > div:last-child {
     color: #8b9aaa;
-    font-size: 10px;
+    font-size: 11px;
 }
 
-/* -------------------- 23. STREAMLIT CLEANUP -------------------- */
-
-#MainMenu {
-    visibility: hidden;
-}
-
+#MainMenu,
 footer {
     visibility: hidden;
 }
@@ -936,57 +915,39 @@ header[data-testid="stHeader"] {
     background: transparent;
 }
 
-/* Prevent unexpected clipping in custom UI blocks */
-
-.main-header,
-.main-header *,
-.section-header,
-.result-card,
-.guide-card,
-.info-card,
-.class-info-card {
-    overflow-wrap: anywhere;
-}
-
-.main-header,
-.main-header .header-content,
-.main-header .header-status {
-    transform: none;
-    opacity: 1;
-}
-
-/* -------------------- 24. RESPONSIVE DESIGN -------------------- */
+/* -------------------- 15. RESPONSIVE DESIGN -------------------- */
 
 @media (max-width: 900px) {
     .block-container {
-        padding-top: 1.5rem;
+        padding-top: 1.4rem;
+        padding-left: 1.35rem;
+        padding-right: 1.35rem;
+    }
+
+    [data-testid="stHorizontalBlock"] {
+        gap: 1rem;
     }
 
     .main-header {
-        min-height: 0;
         align-items: flex-start;
-        gap: 16px;
+        gap: 14px;
+        margin-bottom: 18px;
     }
 
     .main-header .header-content {
         flex-basis: 100%;
     }
-
-    .main-header .header-status {
-        margin-top: 0;
-    }
 }
 
 @media (max-width: 600px) {
     .block-container {
-        padding-left: 1rem;
-        padding-right: 1rem;
+        padding: 1.15rem 1rem 2.2rem;
     }
 
     .main-header {
-        padding-bottom: 18px;
-        margin-bottom: 22px;
-        gap: 14px;
+        padding-bottom: 16px;
+        margin-bottom: 16px;
+        gap: 12px;
     }
 
     .main-header .eyebrow {
@@ -1003,8 +964,8 @@ header[data-testid="stHeader"] {
     }
 
     .main-header .header-status {
-        min-height: 40px;
-        padding: 9px 14px;
+        min-height: 38px;
+        padding: 8px 14px;
         font-size: 9px;
     }
 
@@ -1012,17 +973,26 @@ header[data-testid="stHeader"] {
         font-size: 18px;
     }
 
+    .info-card,
+    .guide-card,
+    .probability-card,
+    .result-card,
+    .interpretation-card {
+        padding: 17px;
+    }
+
     .info-card {
-        min-height: 105px;
-        padding: 16px;
+        min-height: 102px;
     }
 
     .info-value {
         font-size: 20px;
     }
 
-    .empty-state {
-        padding: 35px 16px;
+    .workspace-welcome {
+        flex-direction: column;
+        align-items: flex-start;
+        padding: 18px;
     }
 
     .app-footer {
