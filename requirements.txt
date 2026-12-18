@@ -1,9 +1,6 @@
-
 streamlit
-torch
-torchvision
+tensorflow
 Pillow
 opencv-python-headless
 numpy
 pydicom
-grad-cam
